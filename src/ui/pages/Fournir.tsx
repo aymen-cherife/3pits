@@ -1,0 +1,34 @@
+import { useMemo, useState } from 'react';
+import { Check, ChevronRight } from 'lucide-react';
+import type { Day, Id, Stop } from '@/domain/types';
+import { clientName, supply } from '@/domain/select';
+import { addDays, plural, qty, sayDay, shortDay, sum, wd, weekday } from '@/domain/util';
+import { act, useNow, useS } from '../store';
+import { go } from '../router';
+import { Btn, cx, Empty, List, Tabs, Thumb, useDesktop } from '../kit';
+import { Popover } from '../pieces';
+
+type Row = ReturnType<typeof supply>[number];
+/**
+ * Ce qu'on doit fournir. Une ligne par produit, une colonne par jour ou par semaine : le tableau ne s'élargit
+ * jamais, quel que soit le nombre de clients. Un clic sur un nombre dit pour qui c'est.
+ */
+export default function Fournir({ from }: { from: Day }) {
+  const s = useS(), now = useNow(), desk = useDesktop(), [span, setSpan] = useState<'7' | '28'>('7'), [cell, setCell] = useState<{ r: Row; a: Day; b: Day; at: DOMRect }>(), [open, setOpen] = useState<Id>(), to = addDays(from, Number(span) - 1);
+  const rows = useMemo(() => supply(s, from, to).filter((r) => s.products[r.p]), [s, from, to]), make = rows.filter((r) => r.make);
+  const cols = span === '7' ? Array.from({ length: 7 }, (_, i) => addDays(from, i)).filter((d) => weekday(d) !== 6 || rows.some((r) => r.rows.some((x) => x.stop.date === d))).map((d) => ({ a: d, b: d, h: `${wd(d)} ${Number(d.slice(8))}` })) : [0, 1, 2, 3].map((i) => ({ a: addDays(from, 7 * i), b: addDays(from, 7 * i + 6), h: `dès le ${shortDay(addDays(from, 7 * i))}` }));
+  const plan = (rs: Row[]) => act('batch', { label: `Fabrication prévue : ${rs.map((r) => `${qty(r.make)} ${s.products[r.p].name}`).join(', ')}`, actions: rs.map((r) => { const w = addDays(r.rows.map((x) => x.stop.date).sort()[0], -1); return { type: 'task.save', payload: { kind: 'production', productId: r.p, q: r.make, date: w < now ? now : w } }; }) });
+  const who = (r: Row, a: Day, b: Day) => r.rows.filter((x) => x.stop.date >= a && x.stop.date <= b).sort((x, y) => x.stop.date.localeCompare(y.stop.date) || y.q - x.q);
+  const Who = ({ xs }: { xs: { stop: Stop; q: number }[] }) => <ul>{xs.map((x) => <li key={x.stop.id}><button type="button" onClick={() => go(`/passage/${x.stop.id}`)} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[0.8125rem] hover:bg-soft"><span className="min-w-0 truncate">{clientName(s, x.stop.clientId)}<span className="ml-1.5 text-mute">{sayDay(x.stop.date, now)}</span></span><b className="num font-semibold">{qty(x.q)}</b></button></li>)}</ul>;
+  const head = <div className={cx('flex items-center gap-3', desk ? 'h-11 px-5' : 'mt-3')}><Tabs value={span} onChange={setSpan} items={[{ id: '7', label: '7 jours' }, { id: '28', label: '4 semaines' }]} className={desk ? '' : 'flex-1'} />{desk && <span className="flex-1 text-[0.8125rem] text-mute">{make.length ? `${plural(make.length, 'produit')} à fabriquer pour tenir les commandes` : rows.length ? 'Le stock couvre toutes les commandes' : ''}</span>}{make.length > 0 && <Btn size="sm" onClick={() => plan(make)}>Tout planifier</Btn>}</div>;
+
+  if (!desk) return <>{head}{!rows.length ? <div className="mt-4"><Empty text="Aucune commande sur cette période." /></div> : <List className="mt-3">{rows.map((r) => <div key={r.p}><button type="button" aria-expanded={open === r.p} onClick={() => setOpen(open === r.p ? undefined : r.p)} className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left"><Thumb p={s.products[r.p]} size={30} /><span className="min-w-0 flex-1"><span className="block truncate text-[0.9375rem] font-medium">{s.products[r.p].name}</span><span className="num text-[0.8125rem] text-mute">{qty(r.total)} demandés, {qty(r.stock)} en stock{r.planned ? `, ${qty(r.planned)} prévus` : ''}</span></span>{r.make ? <span className="num text-right font-semibold text-warn">{qty(r.make)}<span className="block text-[0.75rem] font-normal">à faire</span></span> : <Check className="size-4 text-ok" />}</button>{open === r.p && <div className="border-t border-line bg-bg px-1.5 py-1"><Who xs={who(r, from, to)} />{r.make > 0 && <Btn size="sm" tone="soft" className="m-2" onClick={() => plan([r])}>Planifier {qty(r.make)}</Btn>}</div>}</div>)}</List>}</>;
+
+  const tpl = { gridTemplateColumns: `minmax(180px,1.6fr) repeat(${cols.length}, minmax(48px,1fr)) 76px 76px 150px` }, day = (r: Row, c: (typeof cols)[number]) => sum(who(r, c.a, c.b), (x) => x.q), peak = Math.max(1, ...rows.flatMap((r) => cols.map((c) => day(r, c))));
+  return <div className="flex min-w-0 flex-1 flex-col border-t border-line bg-white">{head}{!rows.length ? <div className="mx-auto w-full max-w-sm pt-10"><Empty text="Aucune commande sur cette période." /></div> : <div role="table" className="min-h-0 flex-1 overflow-y-auto border-t border-line pb-20">
+    <div style={tpl} className="sticky top-0 z-10 grid h-8 items-center border-b border-line bg-white px-5 text-right text-[0.75rem] font-medium text-mute"><span className="text-left">Produit</span>{cols.map((c) => <span key={c.a} className={cx('truncate', c.a === now && 'text-brand2')}>{c.h}</span>)}<span>Total</span><span>On a</span><span>À fabriquer</span></div>
+    {rows.map((r) => <div key={r.p} data-j={`product:${r.p}`} style={tpl} className="num grid min-h-10 items-center border-b border-line/80 px-5 text-right text-[0.875rem] hover:bg-bg"><button type="button" onClick={() => go(`/stock/${r.p}`)} className="flex min-w-0 items-center gap-2.5 text-left font-medium"><Thumb p={s.products[r.p]} size={24} /><span className="truncate">{s.products[r.p].name}</span></button>
+      {cols.map((c) => { const n = day(r, c); return n ? <button key={c.a} type="button" aria-label={`${qty(n)}, voir pour qui`} onClick={(e) => setCell({ r, a: c.a, b: c.b, at: e.currentTarget.getBoundingClientRect() })} className="ml-1 h-7 rounded-md px-1.5 text-right hover:ring-1 hover:ring-inset hover:ring-brand2" style={{ background: `color-mix(in srgb, var(--brand2) ${Math.round(4 + (n / peak) * 20)}%, white)` }}>{qty(n)}</button> : <span key={c.a} className="pr-1.5 text-line">·</span>; })}
+      <span className="font-semibold">{qty(r.total)}</span><span className={r.missing ? 'text-warn' : 'text-mute'}>{qty(r.stock)}</span><span className="flex items-center justify-end gap-2">{r.make ? <><b className="font-semibold text-warn">{qty(r.make)}</b><Btn size="sm" tone="soft" className="!h-7" onClick={() => plan([r])}>Planifier<ChevronRight className="!size-3" /></Btn></> : r.planned ? <span className="text-[0.8125rem] text-mute">{qty(r.planned)} prévus</span> : <Check className="size-4 text-ok" />}</span></div>)}</div>}
+    {cell && <Popover at={cell.at} label="Pour qui" w={270} onClose={() => setCell(undefined)}><div className="p-2"><p className="px-2 pb-1 pt-1 text-[0.8125rem] font-semibold">{s.products[cell.r.p].name}</p><Who xs={who(cell.r, cell.a, cell.b)} /></div></Popover>}</div>;
+}

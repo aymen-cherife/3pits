@@ -1,5 +1,5 @@
 import type { Client, Day, Id, Invoice, InvoiceLine, Line, Millimes, PricedLine, State, Stop, Task } from './types';
-import { addDays, diffDays, monthOf, sum, ttc, units, weekStart } from './util';
+import { addDays, diffDays, hour, monthOf, sum, ttc, units, weekStart } from './util';
 
 export const rootOf = (s: State, id: Id): Id => s.clients[id]?.parent ?? id;
 export const childrenOf = (s: State, id: Id) => Object.values(s.clients).filter((c) => c.parent === id && !c.archived);
@@ -24,6 +24,21 @@ export const invoiceTotal = (i: Invoice) => totals(i.lines, i.timbre).total;
 export const stopsOn = (s: State, d: Day, driverId?: Id) =>
   Object.values(s.stops).filter((x) => x.date === d && x.status !== 'annule' && (!driverId || x.driverId === driverId)).sort(byRoad);
 export const byRoad = (a: Stop, b: Stop) => a.pos - b.pos || a.createdAt.localeCompare(b.createdAt);
+/** Durée comptée pour un arrêt, route comprise. */
+export const SLOT = 40;
+export const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+export const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/** Heure de chaque arrêt d'une tournée, en minutes : la vraie si c'est fait, celle posée, sinon une estimation à la suite. */
+export function timeline(stops: Stop[]): Map<Id, number> {
+  const out = new Map<Id, number>(); let cur = 8 * 60 + 40;
+  for (const x of [...stops].sort((a, b) => Number(!a.result) - Number(!b.result) || (a.result && b.result ? a.result.at.localeCompare(b.result.at) : byRoad(a, b)))) {
+    const t = x.result ? toMin(hour(x.result.at)) : x.time ? toMin(x.time) : cur;
+    out.set(x.id, t);
+    // Un arrêt validé le soir, après coup, ne repousse pas les suivants dans la nuit.
+    if (t < 19 * 60) cur = Math.min(19 * 60 + 20, Math.max(cur, Math.ceil((t + SLOT) / 5) * 5));
+  }
+  return out;
+}
 export const doneAt = (x: Stop) => x.result!.at;
 
 export interface DueItem { id: Id; kind: 'facture' | 'livraison'; label: string; date: Day; due: Day; total: Millimes; left: Millimes }
@@ -186,3 +201,29 @@ export function dayProgress(s: State, d: Day, who?: Id) {
 }
 export const plannedUnits = (x: Stop) => units(x.planned);
 export const isShop = (c: Client) => c.kind !== 'enseigne';
+
+export interface Expected { clientId: Id; lines: Line[]; last?: Day; every?: number; due?: Day; next?: Day }
+/** Qui va sans doute commander, et quoi : son rythme et sa dernière commande. Le plus attendu d'abord. */
+export function expectedOrders(s: State, now: Day): Expected[] {
+  const by = new Map<Id, Stop[]>();
+  for (const x of Object.values(s.stops)) if (x.status !== 'annule') { const l = by.get(x.clientId); if (l) l.push(x); else by.set(x.clientId, [x]); }
+  const kids = new Set(Object.values(s.clients).filter((c) => !c.archived && c.parent).map((c) => c.parent!));
+  const out = Object.values(s.clients).filter((c) => !c.archived && !kids.has(c.id)).map((c): Expected => {
+    const xs = by.get(c.id) ?? [], done = xs.filter((x) => x.status === 'fait').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7);
+    const next = xs.filter((x) => x.status === 'prevu' && x.date >= now).map((x) => x.date).sort()[0];
+    const gaps = done.slice(1).map((x, i) => diffDays(done[i].date, x.date)).filter((g) => g > 0).sort((a, b) => a - b);
+    const every = c.every ?? (gaps.length >= 2 ? gaps[gaps.length >> 1] : undefined), last = done[0]?.date;
+    return { clientId: c.id, lines: done.find((x) => x.planned.length)?.planned ?? [], last, every, due: last && every ? addDays(last, every) : undefined, next };
+  });
+  // Ceux qui passent commande d'abord ; une livraison déjà prévue repousse la commande suivante d'un rythme.
+  const rank = (e: Expected) => (s.clients[e.clientId].mode === 'commande' ? 0 : 1), at = (e: Expected) => (e.next ? addDays(e.next, e.every ?? 14) : e.due ?? '9');
+  return out.sort((a, b) => rank(a) - rank(b) || at(a).localeCompare(at(b)) || (b.last ?? '').localeCompare(a.last ?? ''));
+}
+
+/** Ce qu'un client doit, rangé par âge. Une livraison pas encore facturée devient un retard comme le reste. */
+export interface Aging { unbilled: Millimes; coming: Millimes; late: Millimes; old: Millimes; total: Millimes }
+export function aging(a: Account, now: Day): Aging {
+  const o: Aging = { unbilled: 0, coming: 0, late: 0, old: 0, total: 0 };
+  for (const i of a.items) if (i.left > 0) { const d = diffDays(now, i.due); o[d > 30 ? 'old' : d > 0 ? 'late' : i.kind === 'livraison' ? 'unbilled' : 'coming'] += i.left; o.total += i.left; }
+  return o;
+}

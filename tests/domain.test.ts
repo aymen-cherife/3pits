@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply, applyMut, check, emptyState } from '../src/domain/actions';
 import { BRANDS, seed, USERS } from '../src/domain/seed';
-import { accounts, costOf, linesTTC, supply, totals } from '../src/domain/select';
+import { accounts, aging, costOf, expectedOrders, linesTTC, stopsOn, supply, timeline, totals, toTime } from '../src/domain/select';
 import { project } from '../src/domain/project';
 import { answerAction, questions } from '../src/domain/questions';
 import { addDays, today } from '../src/domain/util';
@@ -103,9 +103,43 @@ describe('démo', () => {
       expect(qs.length).toBeGreaterThan(3);
       const acc = accounts(s); console.log(Object.entries(acc).map(([c, a]) => `${c}:${Math.round(a.balance / 1000)}`).join(' '), supply(s, now, addDays(now, 7)).filter((x) => x.make).map((x) => x.p + ' ' + x.make));
     });
+    it(`${b} : commandes attendues et âge des dettes`, () => {
+      const es = expectedOrders(s, now); expect(es.length).toBeGreaterThan(5); expect(new Set(es.map((e) => e.clientId)).size).toBe(es.length);
+      expect(es.some((e) => Object.values(s.clients).some((c) => c.parent === e.clientId))).toBe(false);
+      const first = es.findIndex((e) => s.clients[e.clientId].mode !== 'commande'); if (first >= 0) expect(es.slice(first).every((e) => s.clients[e.clientId].mode !== 'commande')).toBe(true);
+      expect(es.some((e) => e.lines.length && e.due)).toBe(true);
+      for (const a of Object.values(accounts(s))) { const g = aging(a, now); expect(g.unbilled + g.coming + g.late + g.old).toBe(g.total); if (a.balance > 0) expect(Math.abs(g.total - a.balance)).toBeLessThan(200); }
+    });
     it(`${b} : le livreur ne reçoit ni coûts, ni factures, ni marges`, () => {
       const p = project(s, USERS.find((u) => u.role === 'livreur' && u.brands[0] === b)!);
       expect(JSON.stringify(p)).not.toMatch(/"cost"|"mf":"[^0]/); expect(p.invoices).toEqual({}); expect(p.purchases).toEqual({}); expect(Object.keys(p.stops).length).toBeGreaterThan(3);
     });
   }
+});
+
+describe('calendrier', () => {
+  const plan = (id: string, clientId: string, x: object = {}): [string, any] => ['stop.plan', { id, clientId, date: D, driverId: 'sami', lines: [], ...x }];
+  const order = (s: State) => stopsOn(s, D, 'sami').map((x) => x.id).join('');
+  it('sans heure, les arrêts s’estiment à la suite ; une heure posée replace l’arrêt dans la route', () => {
+    const s = run(base(), plan('a', 'lac'), plan('b', 'menzah'), plan('c', 'epi'));
+    expect([...timeline(stopsOn(s, D)).values()].map(toTime)).toEqual(['08:40', '09:20', '10:00']);
+    run(s, ['stop.update', { id: 'a', time: '14:00' }]); expect(order(s)).toBe('bca'); expect(toTime(timeline(stopsOn(s, D)).get('a')!)).toBe('14:00');
+    run(s, ['stop.update', { id: 'a', time: null }]); expect(s.stops.a.time).toBeUndefined();
+  });
+  it('un arrêt validé tard le soir ne pousse pas les suivants dans la nuit', () => {
+    const s = run(base(), plan('a', 'lac'), plan('b', 'menzah')); applyMut(s, ev('stop.done', { id: 'a', delivered: [] }, 'sami', `${D}T21:11:00Z`));
+    expect(toTime(timeline(stopsOn(s, D)).get('b')!)).toBe('08:40');
+  });
+  it('changer de jour garde l’heure et la place', () => {
+    const N = addDays(D, 1), s = run(base(), plan('a', 'lac', { time: '09:00' }), plan('b', 'menzah', { date: N }), plan('c', 'epi', { date: N, time: '15:00' }), ['stop.update', { id: 'a', date: N }]);
+    expect(s.stops.a.time).toBe('09:00'); const l = stopsOn(s, N).map((x) => x.id); expect(l.indexOf('a')).toBeLessThan(l.indexOf('c'));
+  });
+  it('si Sami réordonne, une heure devenue fausse disparaît', () => {
+    const s = run(base(), plan('a', 'lac', { time: '09:00' }), plan('b', 'menzah', { time: '11:00' }), ['route.order', { date: D, driverId: 'sami', ids: ['b', 'a'] }, 'sami']);
+    expect(order(s)).toBe('ba'); const t = timeline(stopsOn(s, D)); expect(t.get('b')!).toBeLessThan(t.get('a')!);
+  });
+  it('une tâche perd sa date puis la retrouve', () => {
+    const s = run(base(), ['task.save', { id: 't', title: 'Appeler', kind: 'tache', date: D, time: '10:00' }], ['task.save', { id: 't', date: null, time: null }]);
+    expect(s.tasks.t.date).toBeUndefined(); expect(s.tasks.t.time).toBeUndefined(); expect(s.tasks.t.title).toBe('Appeler');
+  });
 });

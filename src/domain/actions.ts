@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Action, Client, Id, Invoice, InvoiceLine, Line, Material, PricedLine, Product, Role, State, Stop, Task } from './types';
 import { DomainError } from './types';
-import { byRoad, cashHeld, childrenOf, clientName, invoiceTotal, linesTTC, priceFor, rootOf, stopsOn } from './select';
+import { byRoad, cashHeld, childrenOf, clientName, invoiceTotal, linesTTC, priceFor, rootOf, SLOT, stopsOn, timeline, toMin } from './select';
 import { addDays, dayOf, dt, merge, plural, qty, sayDay, shortDay, slug, units } from './util';
 
 /**
@@ -54,6 +54,11 @@ const nextNo = (s: State, key: string) => (s.counters[key] = (s.counters[key] ??
 const clean = <T extends object>(o: T) => { for (const k of Object.keys(o) as (keyof T)[]) if (o[k] === undefined || o[k] === null) delete o[k]; return o; };
 const priced = (s: State, clientId: Id, ls: Line[]): PricedLine[] => ls.map((l) => ({ ...l, price: priceFor(s, clientId, l.p), tva: product(s, l.p).tva }));
 const lastPos = (s: State, date: string, driverId?: Id) => Math.max(0, ...stopsOn(s, date, driverId).map((x) => x.pos)) + 1;
+/** Met l'arrêt à sa place dans la tournée d'après l'heure posée. */
+function placeAt(s: State, x: Stop) {
+  const rest = stopsOn(s, x.date, x.driverId).filter((y) => y.id !== x.id), at = timeline(rest), t = toMin(x.time!), k = rest.findIndex((y) => y.status === 'prevu' && at.get(y.id)! + SLOT / 2 > t);
+  rest.splice(k < 0 ? rest.length : k, 0, x); rest.forEach((y, i) => { y.pos = i + 1; });
+}
 const uniqueId = (o: Record<string, unknown>, base: string) => { let id = base || 'x', n = 2; while (o[id]) id = `${base}-${n++}`; return id; };
 
 function consume(s: State, productId: Id, n: number) {
@@ -135,26 +140,28 @@ export const defs = {
 
   'stop.plan': def({
     roles: MD, desc: "Prévoir un passage chez un client un jour donné. Avec des lignes : une commande à livrer. Sans ligne : un simple passage de tournée. special = grosse commande exceptionnelle (coffrets d'entreprise).",
-    schema: z.object({ id: auto, clientId: ref('client'), date: day, driverId: ref('driver').optional(), lines, promise: time.optional().meta({ description: 'heure promise HH:MM' }), note: text().optional(), special: z.boolean().optional(), adhoc: z.boolean().optional().meta({ hide: true }) }),
+    schema: z.object({ id: auto, clientId: ref('client'), date: day, driverId: ref('driver').optional(), lines, time: time.optional().meta({ description: 'heure prévue du passage' }), promise: time.optional().meta({ description: 'heure promise HH:MM' }), note: text().optional(), special: z.boolean().optional(), adhoc: z.boolean().optional().meta({ hide: true }) }),
     run: (p, c) => {
       const { s } = c, cl = client(s, p.clientId);
       if (cl.kind === 'enseigne' && childrenOf(s, cl.id).length) fail(`Quel magasin ${cl.name} ?`);
       if (s.stops[p.id]) fail('Déjà enregistré');
       const ls = merge(p.lines); ls.forEach((l) => product(s, l.p));
-      s.stops[p.id] = clean({ id: p.id, clientId: p.clientId, date: p.date, driverId: p.driverId, planned: ls, pos: lastPos(s, p.date, p.driverId), promise: p.promise, note: p.note, special: p.special, adhoc: p.adhoc, status: 'prevu', createdAt: c.at } as Stop);
+      s.stops[p.id] = clean({ id: p.id, clientId: p.clientId, date: p.date, driverId: p.driverId, planned: ls, pos: lastPos(s, p.date, p.driverId), time: p.time, promise: p.promise, note: p.note, special: p.special, adhoc: p.adhoc, status: 'prevu', createdAt: c.at } as Stop);
+      if (p.time) placeAt(s, s.stops[p.id]);
       return { text: ls.length ? `${cl.name} ${sayDay(p.date, c.day)} : ${lineText(s, ls)}` : `Passage chez ${cl.name} ${sayDay(p.date, c.day)}`, refs: [p.id, cl.id] };
     },
   }),
   'stop.update': def({
     roles: MD, desc: 'Modifier un passage prévu : jour, livreur, quantités (la liste complète remplace l’ancienne), heure, note.',
-    schema: z.object({ id: ref('stop'), date: day.optional(), driverId: ref('driver').optional(), lines: lines.optional(), promise: time.nullish(), note: text().nullish(), special: z.boolean().optional() }),
+    schema: z.object({ id: ref('stop'), date: day.optional(), driverId: ref('driver').optional(), lines: lines.optional(), time: time.nullish().meta({ description: 'heure prévue du passage, null = à la suite des autres' }), promise: time.nullish(), note: text().nullish(), special: z.boolean().optional() }),
     run: (p, c) => {
       const { s } = c, x = stopOf(s, p.id); if (x.status === 'fait') fail('Cette livraison est déjà faite');
       const n = clientName(s, x.clientId), out: string[] = [];
       if ((p.date && p.date !== x.date) || (p.driverId && p.driverId !== x.driverId)) {
         x.pos = lastPos(s, p.date ?? x.date, p.driverId ?? x.driverId); if (p.date && p.date !== x.date) out.push(`déplacé à ${sayDay(p.date, c.day)}`); if (p.driverId && p.driverId !== x.driverId) out.push('livreur changé');
-        x.date = p.date ?? x.date; x.driverId = p.driverId ?? x.driverId; x.status = 'prevu';
+        x.date = p.date ?? x.date; x.driverId = p.driverId ?? x.driverId; x.status = 'prevu'; if (x.time && p.time === undefined) placeAt(s, x);
       }
+      if (p.time !== undefined) { x.time = p.time ?? undefined; if (p.time) { placeAt(s, x); out.push(`vers ${p.time}`); } }
       if (p.lines) { p.lines.forEach((l) => product(s, l.p)); x.planned = merge(p.lines); out.push(x.planned.length ? lineText(s, x.planned) : 'sans commande'); }
       if (p.promise !== undefined) { x.promise = p.promise ?? undefined; out.push(p.promise ? `promis pour ${p.promise}` : 'sans heure'); }
       if (p.note !== undefined) { x.note = p.note || undefined; out.push('note mise à jour'); }
@@ -168,7 +175,10 @@ export const defs = {
   }),
   'route.order': def({
     roles: MD, desc: "Changer l'ordre des arrêts d'une tournée : ids des arrêts dans le nouvel ordre.", schema: z.object({ date: day, driverId: ref('driver'), ids: z.array(ref('stop')).min(1).max(100) }),
-    run: (p, { s }) => { p.ids.forEach((id, i) => { const x = stopOf(s, id); if (x.date === p.date) x.pos = i + 1; }); return { text: 'Ordre de la tournée changé', refs: p.ids }; },
+    run: (p, { s }) => { p.ids.forEach((id, i) => { const x = stopOf(s, id); if (x.date === p.date) x.pos = i + 1; });
+      // Une heure posée qui contredit le nouvel ordre ne vaut plus rien.
+      const road = p.ids.map((id) => s.stops[id]).filter((x) => x.date === p.date && x.status === 'prevu' && x.time);
+      road.forEach((x, i) => { if (road.some((y, k) => (k < i ? y.time! > x.time! : y.time! < x.time!)) || p.ids[0] === x.id) delete x.time; }); return { text: 'Ordre de la tournée changé', refs: p.ids }; },
   }),
   'van.load': def({
     roles: MD, desc: 'Charger des produits du dépôt dans le van du livreur.', schema: z.object({ driverId: ref('driver'), date: day, lines: lines.min(1) }),

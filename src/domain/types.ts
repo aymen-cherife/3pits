@@ -43,6 +43,8 @@ export interface StopResult {
 }
 export interface Stop {
   id: Id; clientId: Id; date: Day; driverId?: Id; planned: Line[]; pos: number;
+  /** Heure posée dans le calendrier. Sans elle, l'heure affichée est estimée d'après l'ordre de la tournée. */
+  time?: string;
   promise?: string; note?: string; special?: boolean; adhoc?: boolean;
   status: 'prevu' | 'fait' | 'ferme' | 'annule';
   result?: StopResult; invoiceId?: Id;

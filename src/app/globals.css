@@ -2,33 +2,36 @@
 
 @theme {
   --font-sans: 'Figtree Variable', system-ui, sans-serif;
-  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', sans-serif;
-  --color-ink: #0f0e0f; --color-mute: #55625e; --color-faint: #6d7975; --color-line: #dde4e1; --color-bg: #eff3f1; --color-soft: #e4ebe8;
-  --color-todo: #1a56c4; --color-todobg: #e3ecfd; --color-ok: #0a6b43; --color-okbg: #d9f3e5; --color-warn: #b23c08; --color-warnbg: #ffe6d9; --color-bad: #b81535; --color-badbg: #ffe1e6;
-  --radius-card: 20px;
+  --color-ink: #101413; --color-mute: #5f6a66; --color-faint: #8b9692; --color-line: #e5e9e7; --color-bg: #f5f7f6; --color-soft: #ecefee;
+  --color-todo: #1f5fbf; --color-todobg: #eaf1fc; --color-ok: #0c6b45; --color-okbg: #e4f4ec; --color-warn: #a8480c; --color-warnbg: #fdeee3; --color-bad: #b3202f; --color-badbg: #fdebed;
+  --radius-card: 12px;
+  --shadow-pop: 0 0 0 1px #0f1f1a12, 0 10px 34px #0f1f1a24;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @theme inline { --color-brand: var(--brand); --color-brand2: var(--brand2); --color-mint: var(--mint); --color-tint: var(--tint); }
-:root, [data-brand='thedate'] { --brand: #0a2e24; --brand2: #0d6a4d; --mint: #7af0b8; --tint: #d8efe5; }
-[data-brand='tamz'] { --brand: #24215c; --brand2: #4a3fc4; --mint: #b3b6ff; --tint: #e4e4fb; }
+:root, [data-brand='thedate'] { --brand: #0a2e24; --brand2: #0d6a4d; --mint: #7af0b8; --tint: #e3f2ea; }
+[data-brand='tamz'] { --brand: #24215c; --brand2: #4a3fc4; --mint: #b3b6ff; --tint: #ebebfc; }
 
 @layer base {
   * { -webkit-tap-highlight-color: transparent; }
   html { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); -webkit-text-size-adjust: 100%; }
+  /* Ordinateur : tout se resserre d'un cran, l'œil est plus loin mais la souris est précise. */
+  @media (min-width: 1024px) { html { font-size: 15.5px; } }
   body { margin: 0; overscroll-behavior-y: none; }
-  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
+  h1, h2, h3 { text-wrap: balance; }
   button, a, [role='button'] { cursor: pointer; touch-action: manipulation; }
   button:disabled { cursor: not-allowed; }
   input, select, textarea { font-size: 16px; }
-  :focus-visible { outline: 3px solid color-mix(in srgb, var(--brand2) 55%, white); outline-offset: 2px; }
+  @media (min-width: 1024px) { input, select, textarea { font-size: 0.875rem; } }
+  :focus-visible { outline: 2px solid color-mix(in srgb, var(--brand2) 60%, white); outline-offset: 1px; }
   input[type='number']::-webkit-inner-spin-button { display: none; }
   input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
   ::selection { background: var(--mint); color: var(--color-ink); }
 }
 @utility num { font-variant-numeric: tabular-nums; }
-@utility disp { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; }
+@utility disp { font-weight: 650; letter-spacing: -0.018em; }
 @utility card { background: #fff; border-radius: var(--radius-card); }
-@utility press { transition: transform 0.12s var(--ease-out), background-color 0.15s, color 0.15s; &:active { transform: scale(0.97); } }
+@utility press { transition: transform 0.12s var(--ease-out), background-color 0.15s, color 0.15s; &:active { transform: scale(0.98); } }
 @utility noscroll { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
 
 .shimmer { background: linear-gradient(100deg, #fff0 30%, #fff8 50%, #fff0 70%) 0 0 / 220% 100%; animation: shimmer 1.4s linear infinite; }
@@ -36,6 +39,8 @@
 @keyframes orb { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 .aim, .aim * { cursor: crosshair !important; }
 .aim [data-j] { outline: 2px dashed var(--brand2); outline-offset: 2px; border-radius: 12px; }
+
+.dragging, .dragging * { cursor: grabbing !important; user-select: none !important; }
 
 #print { display: none; }
 @media print {
@@ -45,3 +50,6 @@
   .sheetbreak { break-after: page; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+.pin { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 99px; background: #fff; color: var(--color-ink); font: 600 11px var(--font-sans); box-shadow: 0 0 0 1.5px var(--brand2), 0 2px 6px #0003; }
+.pin-ok { background: var(--brand2); color: #fff; }
+.pin-here { box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand2) 25%, transparent); }

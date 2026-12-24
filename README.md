@@ -13,7 +13,7 @@ Rien d'autre à installer : sans `DATABASE_URL`, une base Postgres embarquée se
 
 | Profil | Rôle | Ce qu'il voit |
 | --- | --- | --- |
-| Slim | Manager | Topo, journée, clients, stock, argent, GBD |
+| Slim | Manager | Topo, calendrier, clients, stock, argent, GBD |
 | Sami (TheDate), Walid (TAMZ) | Livreur | Sa route et son van, rien d'autre |
 | Leïla | Comptable | Le mois, factures, paiements, achats, export Excel |
 
@@ -33,6 +33,12 @@ npm start
 Trouver l'adresse IP du PC (`ipconfig` sous Windows, `ipconfig getifaddr en0` sur Mac, `hostname -I` sous Linux), puis ouvrir `http://ADRESSE-IP:3000` sur le téléphone. Si rien ne s'ouvre, autoriser Node.js dans le pare-feu du PC, réseau privé.
 
 Par cette adresse, tout marche sauf ce que les navigateurs réservent au `https` : le micro, la position de Sami et la réouverture de l'app sans réseau. Toute personne sur ce Wi-Fi peut aussi l'ouvrir.
+
+## Le calendrier
+
+Jour, semaine, mois et « À fournir » (ce qu'il faut fabriquer pour tenir les commandes). Livraisons et tâches se glissent d'une heure ou d'un jour à l'autre, à la souris ou au doigt (appui long). Un clic sur une case vide crée une livraison à cette heure. Raccourcis sur PC : `j` `s` `m` `f` pour changer de vue, `a` pour aujourd'hui, flèches pour avancer, `Ctrl K` pour chercher ou agir.
+
+La carte des arrêts charge ses fonds depuis OpenStreetMap : il faut du réseau, et un autre fournisseur de cartes si l'usage devient important.
 
 ## Jarvis et les e-mails
 
