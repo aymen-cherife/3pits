@@ -15,7 +15,7 @@ export function DayPits({ parts, size = 88, dark = true }: { parts: number[]; si
   return (
     <svg width={size} height={size * 0.88} viewBox="0 0 100 88" role="img" aria-label={`Journée : questions ${Math.round(parts[0] * 100)} %, livraisons ${Math.round(parts[1] * 100)} %, tâches ${Math.round(parts[2] * 100)} %`}>
       <defs>{parts.map((p, i) => <clipPath key={i} id={`pit${i}`}><motion.rect x="0" width="32" initial={false} animate={{ y: 54 - 54 * p, height: 54 * p + 1 }} transition={{ type: 'spring', stiffness: 90, damping: 16 }} /></clipPath>)}</defs>
-      {parts.map((p, i) => <g key={i} transform={POS[i]}><path d={PIT} fill={dark ? '#ffffff24' : 'var(--color-soft)'} /><g clipPath={`url(#pit${i})`}><path d={PIT} fill={dark ? 'var(--mint)' : 'var(--brand2)'} /></g><path d="M16 11C17.5 20 14.5 33 16 43" stroke={dark ? 'var(--brand)' : '#fff'} strokeWidth="3" strokeLinecap="round" fill="none" opacity={p >= 1 ? 1 : 0.45} /></g>)}
+      {parts.map((p, i) => <g key={i} transform={POS[i]}><path d={PIT} fill={dark ? '#ffffff24' : '#cbd8d2'} /><g clipPath={`url(#pit${i})`}><path d={PIT} fill={dark ? 'var(--mint)' : 'var(--brand2)'} /></g><path d="M16 11C17.5 20 14.5 33 16 43" stroke={dark ? 'var(--brand)' : '#fff'} strokeWidth="3" strokeLinecap="round" fill="none" opacity={p >= 1 ? 1 : 0.45} /></g>)}
     </svg>
   );
 }

@@ -473,7 +473,7 @@ export const defs = {
           s.materials[id] = Object.assign({ unit: 'kg', low: 0, stock: 0 }, old, clean({ ...row }), { id }) as Material; if (old) updated++; else created++;
         }
       });
-      return `Import ${p.source} : ${created} ajoutés, ${updated} mis à jour`;
+      return `Import ${p.source} : ${created} ajouté${created > 1 ? 's' : ''}, ${updated} mis à jour`;
     },
   }),
 };

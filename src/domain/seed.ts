@@ -1,7 +1,7 @@
 import type { Action, BrandId, Client, Day, Id, Line, Product, State, User } from './types';
 import { applyMut, emptyState } from './actions';
 import { accounts, priceFor, rootOf, stopsOn, suggestRefill, unbilledStops } from './select';
-import { addDays, ht, monthOf, slug, sum, weekday } from './util';
+import { addDays, ht, monthOf, slug, sum, weekday, ttc } from './util';
 
 /** Espaces de départ. Le catalogue TheDate vient de thedate.tn (décembre 2026). Clients, quantités, coûts et contacts sont inventés. */
 
@@ -59,7 +59,7 @@ const mats: Record<BrandId, M[]> = {
   tamz: [{ name: 'Dattes Allig', low: 100, price: 5200, supplier: 'Coopérative Kébili', stock: 420 }, { name: 'Amande', low: 6, price: 38000, supplier: 'Ben Yaghlane', stock: 20 }, { name: 'Cacao', low: 4, price: 45000, supplier: 'Grossiste chocolat', stock: 12 }],
 };
 type Cl = Partial<Client> & { name: string; wd?: number };
-const st = (parent: string, area: string, lat: number, lng: number, wd: number, every = 7): Cl => ({ name: `${parent} ${area}`, parent, kind: 'magasin', mode: 'commande', area, lat, lng, wd, every });
+const st = (parent: string, area: string, lat: number, lng: number, wd: number, every = 7): Cl => ({ name: `${parent} ${area}`, parent, kind: 'magasin', mode: 'commande', area: area.replace('Market ', ''), lat, lng, wd, every });
 const ep = (name: string, area: string, lat: number, lng: number, wd: number, every: number, mode: 'depot' | 'direct' = 'depot', driverNote?: string): Cl => ({ name, area, kind: 'epicerie', mode, lat, lng, wd, every, driverNote });
 const cls: Record<BrandId, Cl[]> = {
   thedate: [
@@ -88,6 +88,8 @@ export function seed(brand: BrandId, now: Day, mode: 'demo' | 'vide' = 'demo'): 
   const r = rng(brand === 'thedate' ? 7 : 11), s = emptyState(brand, BRANDS[brand].settings), out: Action[] = [];
   const boss = 'slim', driver = brand === 'thedate' ? 'sami' : 'walid';
   let n = 0; const nid = (p: string) => `${p}${++n}`;
+  // Les pièces des derniers jours manquent encore, comme dans la vraie vie.
+  const paper = (d: Day) => (d < addDays(now, -10) ? 'exemple' : undefined);
   const act = (d: Day, h: string, type: string, payload: any, by: Id = boss) => {
     const a: Action = { id: `seed-${brand}-${out.length}`, type, payload, at: new Date(`${d}T${h}:00+01:00`).toISOString(), by };
     applyMut(s, a); out.push(a);
@@ -140,7 +142,7 @@ export function seed(brand: BrandId, now: Day, mode: 'demo' | 'vide' = 'demo'): 
   };
   const produce = (d: Day, floor = 0.45) => {
     for (const p of [...pots, ...boxes]) if ((s.stock[p] ?? 0) < target(p) * floor) act(d, '15:30', 'production.done', { id: nid('b'), productId: p, q: Math.round((target(p) - (s.stock[p] ?? 0)) / 10) * 10, date: d });
-    for (const m of Object.values(s.materials)) if (m.stock < m.low * 1.3) { const q = Math.round(m.low * 3); act(d, '11:00', 'purchase.add', { id: nid('a'), supplier: m.supplier!, kind: 'matiere', lines: [{ m: m.id, q }], total: Math.round(m.price! * q * 1.19), tva: Math.round(m.price! * q * 0.19), date: d, paid: true }); }
+    for (const m of Object.values(s.materials)) if (m.stock < m.low * 1.3) { const q = Math.round(m.low * 3); act(d, '11:00', 'purchase.add', { id: nid('a'), supplier: m.supplier!, kind: 'matiere', lines: [{ m: m.id, q }], total: Math.round(m.price! * q * 1.19), tva: Math.round(m.price! * q * 0.19), date: d, paid: true, file: paper(d) }); }
   };
 
   for (let i = DAYS; i >= 1; i--) {
@@ -166,8 +168,8 @@ export function seed(brand: BrandId, now: Day, mode: 'demo' | 'vide' = 'demo'): 
         const counted = c.mode === 'depot' && sh ? Object.entries(sh).map(([p, q]) => ({ p, q: Math.floor(q * r() * 0.45) })) : undefined;
         if (counted) delivered = counted.map((l) => ({ p: l.p, q: Math.max(0, (sh[l.p] ?? 0) - l.q) })).filter((l) => l.q > 0);
         let value = 0;
-        if (counted) value = sum(counted, (l) => ((sh[l.p] ?? 0) - l.q) * Math.round(priceFor(s, c.id, l.p) * 1.19));
-        if (c.mode === 'direct') value = sum(delivered, (l) => l.q * Math.round(priceFor(s, c.id, l.p) * 1.19));
+        if (counted) value = sum(counted, (l) => ((sh[l.p] ?? 0) - l.q) * ttc(priceFor(s, c.id, l.p), 19));
+        if (c.mode === 'direct') value = sum(delivered, (l) => l.q * ttc(priceFor(s, c.id, l.p), 19));
         const paid = value > 0 && c.kind === 'epicerie' ? (r() < 0.75 ? value : Math.round((value * 0.5) / 5000) * 5000) : 0;
         act(d, h, 'stop.done', { id: x.id, delivered, ...(counted ? { counted } : {}), ...(paid ? { paid: { amount: paid, method: 'especes' } } : {}) }, driver);
       });
@@ -176,8 +178,8 @@ export function seed(brand: BrandId, now: Day, mode: 'demo' | 'vide' = 'demo'): 
       act(d, '17:40', 'van.back', { driverId: driver, date: d, counted: last && left[0] ? left.map((l, j) => (j ? l : { ...l, q: Math.max(0, l.q - 2) })) : left, cash: last ? Math.max(0, held - (held > 60000 ? 20000 : 0)) : held }, driver);
     }
     if (!last || true) produce(d, last ? 0.55 : 0.45);
-    if (i % 6 === 0) act(d, '12:30', 'purchase.add', { id: nid('a'), supplier: 'Station-service', kind: 'frais', label: 'Gasoil', lines: [], total: 90000, date: d, paid: true });
-    if (d.slice(8) === '05') act(d, '09:00', 'purchase.add', { id: nid('a'), supplier: '', kind: 'frais', label: 'Loyer atelier', lines: [], total: brand === 'thedate' ? 1_800_000 : 900_000, date: d, paid: true });
+    if (i % 6 === 0) act(d, '12:30', 'purchase.add', { id: nid('a'), supplier: 'Station-service', kind: 'frais', label: 'Gasoil', lines: [], total: 90000, date: d, paid: true, file: paper(d) });
+    if (d.slice(8) === '05') act(d, '09:00', 'purchase.add', { id: nid('a'), supplier: '', kind: 'frais', label: 'Loyer atelier', lines: [], total: brand === 'thedate' ? 1_800_000 : 900_000, date: d, paid: true, file: paper(d) });
     // Fin de mois : une facture par enseigne.
     if (monthOf(addDays(d, 1)) !== monthOf(d) || (weekday(d) === 5 && monthOf(addDays(d, 2)) !== monthOf(d))) {
       const by = new Map<Id, Id[]>();

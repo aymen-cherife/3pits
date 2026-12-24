@@ -1,0 +1,76 @@
+# 3pits
+
+L'application web interne de GBD pour ses deux marques, TheDate et TAMZ : commandes, tournées, dépôt-vente, stock, factures, paiements, achats, et Jarvis, l'assistant qui fait les choses.
+
+## Lancer
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
+
+Rien d'autre à installer : sans `DATABASE_URL`, une base Postgres embarquée se crée dans `.data/`. La démo se remplit toute seule. On entre en touchant un profil :
+
+| Profil | Rôle | Ce qu'il voit |
+| --- | --- | --- |
+| Slim | Manager | Topo, journée, clients, stock, argent, GBD |
+| Sami (TheDate), Walid (TAMZ) | Livreur | Sa route et son van, rien d'autre |
+| Leïla | Comptable | Le mois, factures, paiements, achats, export Excel |
+
+```bash
+npm test           # règles métier
+npm run typecheck
+npm run build && npm start
+```
+
+## Jarvis et les e-mails
+
+Les deux se règlent dans l'application, avec le profil manager : **Réglages > Développeur**.
+
+- **Clé Gemini** : à créer sur Google AI Studio, puis à coller. Elle est chiffrée sur le serveur et ne revient jamais dans le navigateur. Le modèle se choisit au même endroit.
+- **E-mails** : un serveur SMTP. Avec Gmail, `smtp.gmail.com`, port 465, et un mot de passe d'application.
+
+Avant de coller une clé sur une version en ligne, mets un code à chaque profil (**Réglages > Équipe**). Sinon, toute personne qui a le lien peut s'en servir.
+
+## Mettre en ligne (Vercel + Neon)
+
+1. Créer une base sur Neon et copier l'adresse « pooled ».
+2. Importer ce dépôt dans Vercel.
+3. Ajouter les variables :
+
+| Variable | Valeur |
+| --- | --- |
+| `DATABASE_URL` | l'adresse Neon |
+| `APP_SECRET` | une longue chaîne aléatoire (`openssl rand -hex 32`). La changer déconnecte tout le monde et oblige à recoller la clé Gemini |
+| `SEED` | `demo` ou `vide` |
+| `ADMIN_CODE` | le code du premier manager, seulement avec `SEED=vide` |
+
+Les tables se créent au premier passage. `SEED` ne compte qu'au premier remplissage d'une base : pour passer de la démo au réel, utiliser une base neuve avec `SEED=vide`.
+
+Le micro demande une adresse en `https` (ou `localhost`).
+
+## Imprimer sans fenêtre
+
+« Imprimer » ouvre directement l'impression du navigateur, sans télécharger de PDF. Pour que la feuille sorte sans aucune fenêtre, lancer Chrome sur le poste avec `--kiosk-printing` et l'imprimante voulue par défaut.
+
+## Ce qui est inventé dans la démo
+
+- Vrai : les noms, prix et photos des produits repris de thedate.tn.
+- Inventé : les produits « Pot … », les recettes et leurs coûts, tout le catalogue TAMZ, tous les clients, quantités, ventes, factures et achats, l'identité légale et les matricules fiscaux.
+
+À vérifier avec le comptable avant un usage réel : timbre fiscal (1 DT), TVA (19 %), mentions des factures, et le document de transport préparé au chargement du van.
+
+## Comment c'est fait
+
+- **Une seule porte d'écriture.** Chaque geste est une action validée de `src/domain/actions.ts`. Les écrans, Jarvis et les imports passent par les mêmes règles.
+- **Rien ne s'écrase.** Les actions s'ajoutent à un journal, l'état s'en déduit, et « Annuler » rejoue sans l'action. Une facture émise ne s'annule pas : on fait un avoir.
+- **Le serveur trie par rôle.** `src/domain/project.ts` décide ce que chaque téléphone reçoit : Sami ne reçoit ni coûts ni factures.
+- **Hors ligne.** Les gestes de Sami partent dans une file locale et s'envoient au retour du réseau, une seule fois chacun.
+- **Argent en millimes entiers**, jamais en décimales.
+
+```
+src/domain   règles, calculs, données de démo (sans écran ni base)
+src/server   base, sessions, PDF, e-mails, Jarvis
+src/ui       écrans, par rôle
+tests        règles métier
+```

@@ -10,7 +10,7 @@ import { go } from './router';
 import { Area, Btn, Chip, ClientPicker, cx, Field, FileLink, Group, Input, Lines, List, Money, Num, PhotoField, Row, SearchBox, Select, Sheet, Tabs, Thumb, Toggle } from './kit';
 
 type Forms = {
-  order: { clientId?: Id; date?: Day; stopId?: Id; lines?: Line[] }; pay: { clientId?: Id; invoiceId?: Id; amount?: number };
+  order: { clientId?: Id; date?: Day; stopId?: Id; lines?: Line[]; parent?: Id }; pay: { clientId?: Id; invoiceId?: Id; amount?: number };
   stock: { productId?: Id; mode?: string }; material: { id?: Id; values?: any }; matmove: { id: Id }; buy: { id?: Id; values?: any; kind?: 'matiere' | 'frais' };
   client: { id?: Id; values?: any; parent?: Id }; product: { id?: Id; values?: any }; task: { id?: Id; date?: Day; kind?: string; clientId?: Id; values?: any };
   invoice: { clientId?: Id }; mail: { ids: Id[]; to?: string; subject?: string; message?: string }; price: { clientId: Id }; more: Record<string, never>;
@@ -35,7 +35,7 @@ export function DayPick({ value, onChange, past, label = 'Quand' }: { value?: Da
 const usualFor = (s: State, c?: Id) => (c ? [...new Set(lastVisits(s, c, 4).flatMap((x) => x.result!.delivered.map((l) => l.p)))] : []);
 export const boxStep = (s: State, c: Id | undefined) => () => (c && s.clients[c]?.kind === 'magasin' ? 6 : 1);
 
-function Order({ clientId, date, stopId, lines: l0, done, close }: Forms['order'] & End) {
+function Order({ clientId, date, stopId, parent, lines: l0, done, close }: Forms['order'] & End) {
   const s = useS(), now = useNow(), me = useMe(), drivers = useDrivers(), old = stopId ? s.stops[stopId] : undefined;
   const [c, setC] = useState(old?.clientId ?? clientId), [ls, setL] = useState<Line[]>(old?.planned ?? l0 ?? []), [d, setD] = useState<Day>(old?.date ?? date ?? (weekday(addDays(now, 1)) === 6 ? addDays(now, 2) : addDays(now, 1)));
   const [drv, setDrv] = useState(old?.driverId ?? drivers[0]?.id), [more, setMore] = useState(!!(old?.promise || old?.note)), [promise, setP] = useState(old?.promise ?? ''), [note, setN] = useState(old?.note ?? '');
@@ -47,7 +47,7 @@ function Order({ clientId, date, stopId, lines: l0, done, close }: Forms['order'
   };
   return <Sheet title={old ? 'Modifier la livraison' : 'Nouvelle commande'} onClose={close} wide foot={<div className="flex items-center gap-3"><div className="min-w-0 flex-1"><div className="disp num text-[22px] leading-none">{dt(total)}</div><div className="mt-1 text-[14px] text-mute">{ls.length ? `${qty(units(ls))} articles, TTC` : 'Sans produit : simple passage'}</div></div><Btn disabled={!c} onClick={save}>{old ? 'Enregistrer' : ls.length ? 'Commander' : 'Prévoir le passage'}</Btn></div>}>
     <div className="space-y-5">
-      <ClientPicker value={c} filter={(x) => !(x.kind === 'enseigne' && childrenOf(s, x.id).length)} onChange={(x) => { setC(x); if (!x) setL([]); }} onCreate={(name) => { const id = `${slug(name)}-${uid().slice(0, 4)}`; if (act('client.save', { id, name, kind: 'epicerie', mode: 'commande' })) setC(id); }} />
+      <ClientPicker value={c} filter={(x) => (parent ? x.parent === parent : !(x.kind === 'enseigne' && childrenOf(s, x.id).length))} label={parent ? `Quel magasin ${clientName(s, parent)} ?` : undefined} onChange={(x) => { setC(x); if (!x) setL([]); }} onCreate={(name) => { const id = `${slug(name)}-${uid().slice(0, 4)}`; if (act('client.save', { id, name, kind: 'epicerie', mode: 'commande' })) setC(id); }} />
       {c && <><DayPick value={d} onChange={setD} label="Livrer" />
         <div><div className="mb-1.5 flex min-h-10 items-center justify-between"><span className="text-[15px] font-semibold">Produits</span>{last && !ls.length && <Btn size="sm" tone="mint" onClick={() => setL(last.planned)}>Comme le {shortDay(last.date)}</Btn>}</div><Lines value={ls} onChange={setL} usual={usualFor(s, c)} stock step={boxStep(s, c)} price={(p) => dt(ttc(priceFor(s, c, p), s.products[p].tva))} /></div>
         {drivers.length > 1 && <Group label="Livreur"><div className="flex gap-2">{drivers.map((u) => <Chip key={u.id} on={drv === u.id} onClick={() => setDrv(u.id)}>{u.name}</Chip>)}</div></Group>}

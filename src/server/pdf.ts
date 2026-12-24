@@ -37,7 +37,7 @@ export async function invoicePdf(s: State, id: Id): Promise<Uint8Array> {
   if (y < 240) { pg = doc.addPage([595, 842]); head(); y = 690; }
   const t = totals(i.lines, i.timbre), rows: [string, number][] = [['Total HT', t.net], ...t.vat.map((v): [string, number] => [`TVA ${v.rate} % sur ${dt3(v.base)}`, v.amount]), ...(t.timbre ? [['Timbre fiscal', t.timbre] as [string, number]] : [])];
   y -= 14; for (const [k, v] of rows) { put(k, 350, y, 9.5, R, GREY); put(dt3(v), 539, y, 9.5, R, INK, true); y -= 16; }
-  pg.drawRectangle({ x: 342, y: y - 10, width: 205, height: 26, color: tint }); put('Total TTC', 352, y - 1, 11, B, rgb(1, 1, 1)); put(`${dt3(t.total)} DT`, 539, y - 1, 11, B, rgb(1, 1, 1), true); y -= 38;
+  y -= 10; pg.drawRectangle({ x: 342, y: y - 10, width: 205, height: 26, color: tint }); put('Total TTC', 352, y - 1, 11, B, rgb(1, 1, 1)); put(`${dt3(t.total)} DT`, 539, y - 1, 11, B, rgb(1, 1, 1), true); y -= 38;
   for (const w of wrap(`Arrêté${i.type === 'avoir' ? ' le présent avoir' : 'e la présente facture'} à la somme de : ${amountInWords(t.total)}.`, 490)) { put(w, 48, y); y -= 13; }
   y -= 6; if (i.note) for (const w of wrap(i.note, 490, 9)) { put(w, 48, y, 9, R, GREY); y -= 12; }
   if (L.rib) put(`RIB : ${L.rib}`, 48, y - 6, 9, R, GREY);

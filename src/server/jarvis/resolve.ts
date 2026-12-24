@@ -82,5 +82,8 @@ export function normalize(type: string, args: J, s: State, team: User[], today: 
     if ((j.type === 'number' || j.type === 'integer') && typeof v === 'string') return Number(v.replace(',', '.'));
     return v;
   };
-  return walk(schemaOf(type), args ?? {});
+  const j = schemaOf(type), out = walk(j, args ?? {});
+  // « Il a payé 500 » veut dire aujourd'hui : une date obligatoire absente vaut le jour même.
+  if (!opt.lenient && out && out.date === undefined && (j.required ?? []).includes('date')) out.date = today;
+  return out;
 }

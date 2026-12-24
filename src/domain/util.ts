@@ -17,16 +17,17 @@ export const addMonths = (d: Day, n: number): Day => { const x = utc(d.slice(0, 
 
 const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'UTC', ...o });
 const fLong = f({ weekday: 'long', day: 'numeric', month: 'long' }), fShort = f({ day: 'numeric', month: 'short' });
-const fWd = f({ weekday: 'short' }), fMonth = f({ month: 'long', year: 'numeric' }), fNum = f({ day: '2-digit', month: '2-digit', year: 'numeric' }), fWdLong = f({ weekday: 'long' });
+const fMonthS = f({ month: 'short' }), fWd = f({ weekday: 'short' }), fMonth = f({ month: 'long', year: 'numeric' }), fNum = f({ day: '2-digit', month: '2-digit', year: 'numeric' }), fWdLong = f({ weekday: 'long' });
 export const longDay = (d: Day) => fLong.format(utc(d));
 export const shortDay = (d: Day) => fShort.format(utc(d));
 export const wd = (d: Day) => fWd.format(utc(d)).replace('.', '');
 export const monthName = (d: Day) => fMonth.format(utc(d));
+export const monthShort = (d: Day) => fMonthS.format(utc(d));
 export const numDay = (d: Day) => fNum.format(utc(d));
 /** « aujourd'hui », « demain », « mardi », « 12 janv. » : comme on parle. */
 export function sayDay(d: Day, now = today()): string {
   const n = diffDays(d, now);
-  if (n === 0) return "aujourd'hui";
+  if (n === 0) return 'aujourd’hui';
   if (n === 1) return 'demain';
   if (n === -1) return 'hier';
   if (n > 1 && n < 7) return fWdLong.format(utc(d));
@@ -50,7 +51,8 @@ export const uid = (): Id => crypto.randomUUID();
 export const sum = <T>(xs: T[], fn: (x: T) => number) => xs.reduce((a, x) => a + fn(x), 0);
 export const units = (ls: Line[]) => sum(ls, (l) => l.q);
 export const merge = (ls: Line[]): Line[] => { const m = new Map<Id, number>(); for (const l of ls) m.set(l.p, (m.get(l.p) ?? 0) + l.q); return [...m].filter(([, q]) => q !== 0).map(([p, q]) => ({ p, q })); };
-export const ttc = (ht: Millimes, tva: number) => Math.round(ht * (1 + tva / 100));
+/** Un prix rond saisi TTC doit rester rond : 7,500 DT ne redevient jamais 7,501 à cause de l'arrondi du hors taxe. */
+export const ttc = (ht: Millimes, tva: number) => { const v = Math.round(ht * (1 + tva / 100)), r = Math.round(v / 5) * 5; return Math.abs(v - r) <= 1 ? r : v; };
 export const ht = (t: Millimes, tva: number) => Math.round(t / (1 + tva / 100));
 
 /** Recherche tolérante : tous les mots tapés doivent commencer ou figurer dans le texte. */

@@ -49,7 +49,7 @@ export const List = ({ children, className }: { children: ReactNode; className?:
 export function Tabs<T extends string>({ value, onChange, items, className, dark }: { value: T; onChange: (v: T) => void; items: { id: T; label: ReactNode; n?: number }[]; className?: string; dark?: boolean }) {
   const id = useId();
   return <div role="tablist" className={cx('noscroll flex gap-1 overflow-x-auto rounded-2xl p-1', dark ? 'bg-white/10' : 'bg-soft', className)}>{items.map((i) => (
-    <button key={i.id} role="tab" type="button" aria-selected={value === i.id} onClick={() => onChange(i.id)} className={cx('relative h-10 flex-1 whitespace-nowrap rounded-xl px-3.5 text-[15.5px] font-semibold transition-colors', value === i.id ? 'text-ink' : dark ? 'text-white/80' : 'text-mute')}>
+    <button key={i.id} role="tab" type="button" aria-selected={value === i.id} onClick={() => onChange(i.id)} className={cx('relative h-10 flex-1 whitespace-nowrap rounded-xl px-2.5 sm:px-3.5 text-[15.5px] font-semibold transition-colors', value === i.id ? 'text-ink' : dark ? 'text-white/80' : 'text-mute')}>
       {value === i.id && <motion.span layoutId={id} className="absolute inset-0 rounded-xl bg-white shadow-sm" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}<span className="relative">{i.label}{!!i.n && <span className="num ml-1.5 text-[14px] text-warn">{i.n}</span>}</span>
     </button>))}</div>;
 }
@@ -162,9 +162,9 @@ export function PhotoField({ value, onChange, label, pdf }: { value?: string; on
 export const FileLink = ({ id, label = 'Voir la pièce' }: { id: string; label?: string }) => <a href={`/api/files/${id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand2"><FileText className="size-4.5" />{label}</a>;
 export const More = () => <ChevronRight className="size-5 text-faint" />;
 
-export function Toasts() {
+export function Toasts({ top }: { top?: boolean }) {
   const ts = useStore((s) => s.toasts), d = useDesktop();
-  return <div aria-live="polite" className={cx('pointer-events-none fixed inset-x-0 z-[70] flex flex-col items-center gap-2 px-4', d ? 'bottom-6' : 'bottom-[calc(92px+env(safe-area-inset-bottom))]')}><AnimatePresence>{ts.map((t) => (
+  return <div aria-live="polite" className={cx('pointer-events-none fixed inset-x-0 z-[70] flex flex-col items-center gap-2 px-4', d ? 'bottom-6' : top ? 'top-[calc(8px+env(safe-area-inset-top))]' : 'bottom-[calc(92px+env(safe-area-inset-bottom))]')}><AnimatePresence>{ts.map((t) => (
     <motion.div key={t.id} layout initial={{ opacity: 0, y: 24, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ type: 'spring', stiffness: 500, damping: 36 }} className={cx('pointer-events-auto flex w-full max-w-[460px] items-center gap-3 rounded-2xl py-2 pl-4 pr-2 text-[15.5px] font-medium text-white shadow-lg', t.tone === 'bad' ? 'bg-bad' : 'bg-ink')}>
       {t.tone === 'ok' && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500, damping: 18, delay: 0.05 }} className="grid size-6 shrink-0 place-items-center rounded-full bg-mint text-ink"><Check className="size-4" strokeWidth={3} /></motion.span>}<span className="line-clamp-2 min-w-0 flex-1 py-1.5">{t.text}</span>
       {t.open && <button type="button" className="h-10 rounded-xl px-3 font-bold text-mint" onClick={() => { dismiss(t.id); go(t.open!); }}>Voir</button>}
