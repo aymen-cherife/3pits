@@ -5,6 +5,7 @@ const RATE = 16_000, MAX = 90_000;
 
 /** Enregistre puis convertit en WAV mono 16 kHz : léger, et lu partout. */
 export async function record(onMax: () => void): Promise<Recording> {
+  if (!isSecureContext) throw new DomainError('Le micro demande une adresse en https. En attendant, écris-moi.');
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new DomainError('Ce navigateur ne permet pas d’enregistrer');
   let stream: MediaStream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch { throw new DomainError('Autorise le micro pour me parler'); }
   const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 256; ctx.createMediaStreamSource(stream).connect(an); void ctx.resume();

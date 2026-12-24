@@ -23,6 +23,17 @@ npm run typecheck
 npm run build && npm start
 ```
 
+## Ouvrir sur un téléphone, même Wi-Fi
+
+```bash
+npm run build
+npm start
+```
+
+Trouver l'adresse IP du PC (`ipconfig` sous Windows, `ipconfig getifaddr en0` sur Mac, `hostname -I` sous Linux), puis ouvrir `http://ADRESSE-IP:3000` sur le téléphone. Si rien ne s'ouvre, autoriser Node.js dans le pare-feu du PC, réseau privé.
+
+Par cette adresse, tout marche sauf ce que les navigateurs réservent au `https` : le micro, la position de Sami et la réouverture de l'app sans réseau. Toute personne sur ce Wi-Fi peut aussi l'ouvrir.
+
 ## Jarvis et les e-mails
 
 Les deux se règlent dans l'application, avec le profil manager : **Réglages > Développeur**.

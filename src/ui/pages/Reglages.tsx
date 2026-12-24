@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, KeyRound, Loader2, LogOut, Mail, Plus, X } from 'lucide-react';
 import type { BrandId, Role, User } from '@/domain/types';
-import { shortDay } from '@/domain/util';
+import { shortDay, uid } from '@/domain/util';
 import { act, api, openBrand, refreshSession, signOut, toast, useMe, useS, useStore } from '../store';
 import { go, useRoute } from '../router';
 import { Area, Btn, Chip, cx, Face, Field, Group, Head, IconBtn, Input, List, Money, More, Num, Pill, Row, Section, Select, Sheet, Tabs, Toggle } from '../kit';
@@ -37,7 +37,7 @@ function Equipe() {
 function Memoire() {
   const s = useS(), ms = Object.values(s.memory).sort((a, b) => b.at.localeCompare(a.at)), [t, setT] = useState('');
   return <><div className="card p-5"><Toggle on={s.settings.voice} onChange={(voice) => act('settings.save', { voice })} label="Jarvis répond à voix haute" sub="Quand tu lui as parlé. Si tu écris, il écrit." /></div>
-    <Section title="Ce qu’il a retenu"><div className="mb-2 flex gap-2"><Input value={t} onChange={(e) => setT(e.target.value)} placeholder="Ajouter quelque chose à retenir" aria-label="À retenir" /><Btn disabled={t.trim().length < 2} onClick={() => { if (act('memory.add', { id: crypto.randomUUID(), text: t })) setT(''); }}>Ajouter</Btn></div><List>{ms.map((m) => <Row key={m.id} title={<span className="font-medium">{m.text}</span>} sub={`depuis le ${shortDay(m.at)}${m.until ? `, jusqu’au ${shortDay(m.until)}` : ''}`} right={<IconBtn label="Oublier" onClick={() => act('memory.remove', { id: m.id })}><X className="size-5 text-mute" /></IconBtn>} />)}{!ms.length && <Row title="Rien pour l’instant" sub="Il retient tout seul ce qui te servira plus tard." />}</List></Section></>;
+    <Section title="Ce qu’il a retenu"><div className="mb-2 flex gap-2"><Input value={t} onChange={(e) => setT(e.target.value)} placeholder="Ajouter quelque chose à retenir" aria-label="À retenir" /><Btn disabled={t.trim().length < 2} onClick={() => { if (act('memory.add', { id: uid(), text: t })) setT(''); }}>Ajouter</Btn></div><List>{ms.map((m) => <Row key={m.id} title={<span className="font-medium">{m.text}</span>} sub={`depuis le ${shortDay(m.at)}${m.until ? `, jusqu’au ${shortDay(m.until)}` : ''}`} right={<IconBtn label="Oublier" onClick={() => act('memory.remove', { id: m.id })}><X className="size-5 text-mute" /></IconBtn>} />)}{!ms.length && <Row title="Rien pour l’instant" sub="Il retient tout seul ce qui te servira plus tard." />}</List></Section></>;
 }
 
 interface Tech { keyHint: string | null; fromEnv: boolean; model: string; voiceModel: string; voice: string; extra: string; smtp: { host: string; port: number; user: string; from: string } | null; test?: { ok: boolean; text: string; models?: string[] } }

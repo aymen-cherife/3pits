@@ -47,7 +47,13 @@ export const plural = (n: number, one: string, many = one + 's') => `${qty(n)} $
 
 export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, ' ').trim();
 export const slug = (s: string) => norm(s).replace(/ /g, '-');
-export const uid = (): Id => crypto.randomUUID();
+/** `crypto.randomUUID` n'existe qu'en https ou sur localhost. L'app doit aussi marcher sur http://192.168.x.x. */
+export const uid = (): Id => {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
 export const sum = <T>(xs: T[], fn: (x: T) => number) => xs.reduce((a, x) => a + fn(x), 0);
 export const units = (ls: Line[]) => sum(ls, (l) => l.q);
 export const merge = (ls: Line[]): Line[] => { const m = new Map<Id, number>(); for (const l of ls) m.set(l.p, (m.get(l.p) ?? 0) + l.q); return [...m].filter(([, q]) => q !== 0).map(([p, q]) => ({ p, q })); };

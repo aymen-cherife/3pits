@@ -43,6 +43,12 @@ export function toast(text: string, tone: Toast['tone'] = 'info', more: Partial<
   setTimeout(() => dismiss(id), more.undo ? 6000 : tone === 'bad' ? 6500 : 3200);
 }
 export const dismiss = (id: Id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+/** Le presse-papiers moderne n'existe qu'en https ou sur localhost : ailleurs, on passe par une zone de texte cachée. */
+export async function copy(text: string) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const t = Object.assign(document.createElement('textarea'), { value: text }); t.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); if (!ok) throw new Error('copie refusée');
+}
 export const buzz = (p: number | number[] = 12) => { try { navigator.vibrate?.(p); } catch { /* iOS */ } };
 
 /** Point d'entrée unique des écritures côté écran. Affiche tout de suite, envoie ensuite. */
