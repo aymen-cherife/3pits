@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply, applyMut, check, emptyState } from '../src/domain/actions';
 import { BRANDS, seed, USERS } from '../src/domain/seed';
-import { accounts, aging, costOf, expectedOrders, linesTTC, stopsOn, supply, timeline, totals, toTime } from '../src/domain/select';
+import { accounts, aging, costOf, expectedOrders, linesTTC, settles, shortages, stopsOn, supply, timeline, totals, toTime } from '../src/domain/select';
 import { project } from '../src/domain/project';
 import { answerAction, questions } from '../src/domain/questions';
 import { addDays, today } from '../src/domain/util';
@@ -125,6 +125,21 @@ describe('calendrier', () => {
     expect([...timeline(stopsOn(s, D)).values()].map(toTime)).toEqual(['08:40', '09:20', '10:00']);
     run(s, ['stop.update', { id: 'a', time: '14:00' }]); expect(order(s)).toBe('bca'); expect(toTime(timeline(stopsOn(s, D)).get('a')!)).toBe('14:00');
     run(s, ['stop.update', { id: 'a', time: null }]); expect(s.stops.a.time).toBeUndefined();
+  });
+  it('ce qui manque se compte jour après jour, fabrications comprises', () => {
+    const s = run(base(), plan('a', 'lac', { lines: [{ p: 'pot', q: 1e4 }] }), plan('b', 'menzah', { date: addDays(D, 1), lines: [{ p: 'pot', q: 10 }] })), have = s.stock.pot ?? 0, m = shortages(s, D, addDays(D, 2));
+    expect(m.get(D)).toEqual([{ p: 'pot', q: 1e4 - have }]); expect(m.get(addDays(D, 1))).toEqual([{ p: 'pot', q: 10 }]);
+    const t = run(s, ['task.save', { kind: 'production', productId: 'pot', q: 10, date: addDays(D, 1) }]);
+    expect(shortages(t, D, addDays(D, 2)).has(addDays(D, 1))).toBe(false);
+  });
+  it('un paiement montre d’avance ce qu’il règle', () => {
+    const it = (id: string, left: number) => ({ id, kind: 'facture' as const, label: id, date: D, due: D, total: left, left }), a = { items: [it('f1', 100), it('f2', 50)] } as any;
+    expect(settles(a, 120).rows.map((r: any) => [r.item.id, r.left])).toEqual([['f1', 0], ['f2', 30]]);
+    expect(settles(a, 160, 'f2')).toMatchObject({ rest: 10, rows: [{ item: { id: 'f2' } }, { item: { id: 'f1' } }] });
+  });
+  it('échanger deux arrêts ne retire pas l’heure du premier', () => {
+    const s = run(base(), plan('a', 'lac', { time: '09:00' }), plan('b', 'menzah'), plan('c', 'epi')); applyMut(s, ev('route.order', { date: D, driverId: 'sami', ids: ['a', 'c', 'b'] }));
+    expect(s.stops.a.time).toBe('09:00');
   });
   it('un arrêt validé tard le soir ne pousse pas les suivants dans la nuit', () => {
     const s = run(base(), plan('a', 'lac'), plan('b', 'menzah')); applyMut(s, ev('stop.done', { id: 'a', delivered: [] }, 'sami', `${D}T21:11:00Z`));

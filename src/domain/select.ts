@@ -151,6 +151,33 @@ export function supply(s: State, from: Day, to: Day) {
   }).sort((a, b) => b.make - a.make || b.missing - a.missing || b.total - a.total);
 }
 
+/** Ce qui manquera, jour par jour : le stock et les fabrications prévues se vident au fil des livraisons. */
+export function shortages(s: State, now: Day, to: Day): Map<Day, Line[]> {
+  const have = new Map<Id, number>(Object.entries(s.stock)), out = new Map<Day, Line[]>(), add = (p: Id, q: number) => have.set(p, (have.get(p) ?? 0) + q);
+  for (const v of Object.values(s.vans)) for (const [p, q] of Object.entries(v.stock)) add(p, q);
+  const make = Object.values(s.tasks).filter((t) => t.kind === 'production' && !t.done && t.productId && t.q);
+  for (const t of make) if (!t.date || t.date < now) add(t.productId!, t.q!);
+  for (let d = now; d <= to; d = addDays(d, 1)) {
+    for (const t of make) if (t.date === d) add(t.productId!, t.q!);
+    const need = new Map<Id, number>(), miss: Line[] = [];
+    for (const x of stopsOn(s, d)) if (x.status === 'prevu') for (const l of x.planned) need.set(l.p, (need.get(l.p) ?? 0) + l.q);
+    for (const [p, q] of need) { const left = (have.get(p) ?? 0) - q; if (left < 0) miss.push({ p, q: Math.min(q, -left) }); have.set(p, Math.max(0, left)); }
+    if (miss.length) out.set(d, miss.sort((a, b) => b.q - a.q));
+  }
+  return out;
+}
+/** Ordre réel d'une tournée : ce qui est fait, dans l'ordre où c'est arrivé, puis ce qui reste. */
+export const roadOf = (xs: Stop[]) => [...xs.filter((x) => x.status !== 'prevu').sort((a, b) => (a.result?.at ?? '').localeCompare(b.result?.at ?? '')), ...xs.filter((x) => x.status === 'prevu').sort(byRoad)];
+/** Valeur d'un arrêt : le vendu s'il est fait, sinon ce qui est prévu au prix du client. TTC. */
+export const stopWorth = (s: State, x: Stop): Millimes => (x.result ? linesTTC(x.result.sold) : sum(x.planned, (l) => l.q * ttc(priceFor(s, x.clientId, l.p), s.products[l.p]?.tva ?? 19)));
+
+/** À quoi sert un paiement : la facture visée d'abord, puis les plus anciennes dettes. Même règle que `accounts`. */
+export function settles(a: Account, amount: Millimes, invoiceId?: Id) {
+  const open = a.items.filter((i) => i.left > 0), first = open.filter((i) => i.id === invoiceId), out: { item: DueItem; pay: Millimes; left: Millimes }[] = []; let rest = amount;
+  for (const item of [...first, ...open.filter((i) => i.id !== invoiceId)]) { if (rest <= 0) break; const pay = Math.min(rest, item.left); out.push({ item, pay, left: item.left - pay }); rest -= pay; }
+  return { rows: out, rest };
+}
+
 /** Proposition de remise en rayon : ramener le magasin au niveau du dernier passage. */
 export function suggestRefill(s: State, clientId: Id): Line[] {
   const last = lastVisits(s, clientId, 3);

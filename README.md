@@ -13,7 +13,7 @@ Rien d'autre à installer : sans `DATABASE_URL`, une base Postgres embarquée se
 
 | Profil | Rôle | Ce qu'il voit |
 | --- | --- | --- |
-| Slim | Manager | Topo, calendrier, clients, stock, argent, GBD |
+| Slim | Manager | Topo, calendrier, clients, stock, achats, argent, GBD |
 | Sami (TheDate), Walid (TAMZ) | Livreur | Sa route et son van, rien d'autre |
 | Leïla | Comptable | Le mois, factures, paiements, achats, export Excel |
 
@@ -36,9 +36,17 @@ Par cette adresse, tout marche sauf ce que les navigateurs réservent au `https`
 
 ## Le calendrier
 
-Jour, semaine, mois et « À fournir » (ce qu'il faut fabriquer pour tenir les commandes). Livraisons et tâches se glissent d'une heure ou d'un jour à l'autre, à la souris ou au doigt (appui long). Un clic sur une case vide crée une livraison à cette heure. Raccourcis sur PC : `j` `s` `m` `f` pour changer de vue, `a` pour aujourd'hui, flèches pour avancer, `Ctrl K` pour chercher ou agir.
+Un calendrier de tournées, pas d'heures. **Aujourd'hui** montre la route du livreur dans l'ordre, avec ce qu'il dépose à chaque arrêt et ce qu'il doit charger. **Semaine** met un jour par colonne et une carte par livraison. **Mois** colore les jours selon leur charge. **À fournir** dit ce qu'il faut fabriquer pour tenir les commandes.
+
+On glisse une carte entre deux autres pour changer l'ordre, ou vers un autre jour, à la souris ou au doigt (appui long). Un clic sur une carte change les quantités ou la date sans quitter la page. La feuille de tournée et la feuille d'atelier s'impriment d'ici. Raccourcis sur PC : `j` `s` `m` `f` pour changer de vue, `a` pour aujourd'hui, flèches pour avancer, `Ctrl K` pour chercher ou agir.
 
 La carte des arrêts charge ses fonds depuis OpenStreetMap : il faut du réseau, et un autre fournisseur de cartes si l'usage devient important.
+
+## Stock, achats, argent
+
+- **Stock** : un seul bouton, `+`, pour ce qui vient d'être fabriqué. Recompter ou déclarer une perte est rare, donc un cran plus loin (« Corriger le compte »). Les livraisons retirent toutes seules.
+- **Achats et dépenses** : ce qu'il faut aller chercher, ce qui va manquer, puis tout ce qui est sorti (matières et frais), avec ce qui reste à payer et les factures absentes. Sur téléphone : Argent, puis « Ça sort ».
+- **Un client a payé** : la facture dit ce que le client doit, le paiement note l'argent reçu. Le manager et la comptable peuvent le faire ; le livreur le fait seulement chez le client, pendant l'arrêt. L'argent en espèces reste noté « sur lui » jusqu'à la remise au bureau, que seul le manager confirme.
 
 ## Jarvis et les e-mails
 

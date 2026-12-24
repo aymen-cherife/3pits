@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check, ChevronRight, Printer } from 'lucide-react';
 import type { Day, Id, Stop } from '@/domain/types';
 import { clientName, supply } from '@/domain/select';
 import { addDays, plural, qty, sayDay, shortDay, sum, wd, weekday } from '@/domain/util';
@@ -7,6 +7,8 @@ import { act, useNow, useS } from '../store';
 import { go } from '../router';
 import { Btn, cx, Empty, List, Tabs, Thumb, useDesktop } from '../kit';
 import { Popover } from '../pieces';
+import { print } from '../Paper';
+import { MakeSheet } from './Feuilles';
 
 type Row = ReturnType<typeof supply>[number];
 /**
@@ -20,7 +22,7 @@ export default function Fournir({ from }: { from: Day }) {
   const plan = (rs: Row[]) => act('batch', { label: `Fabrication prévue : ${rs.map((r) => `${qty(r.make)} ${s.products[r.p].name}`).join(', ')}`, actions: rs.map((r) => { const w = addDays(r.rows.map((x) => x.stop.date).sort()[0], -1); return { type: 'task.save', payload: { kind: 'production', productId: r.p, q: r.make, date: w < now ? now : w } }; }) });
   const who = (r: Row, a: Day, b: Day) => r.rows.filter((x) => x.stop.date >= a && x.stop.date <= b).sort((x, y) => x.stop.date.localeCompare(y.stop.date) || y.q - x.q);
   const Who = ({ xs }: { xs: { stop: Stop; q: number }[] }) => <ul>{xs.map((x) => <li key={x.stop.id}><button type="button" onClick={() => go(`/passage/${x.stop.id}`)} className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-[0.8125rem] hover:bg-soft"><span className="min-w-0 truncate">{clientName(s, x.stop.clientId)}<span className="ml-1.5 text-mute">{sayDay(x.stop.date, now)}</span></span><b className="num font-semibold">{qty(x.q)}</b></button></li>)}</ul>;
-  const head = <div className={cx('flex items-center gap-3', desk ? 'h-11 px-5' : 'mt-3')}><Tabs value={span} onChange={setSpan} items={[{ id: '7', label: '7 jours' }, { id: '28', label: '4 semaines' }]} className={desk ? '' : 'flex-1'} />{desk && <span className="flex-1 text-[0.8125rem] text-mute">{make.length ? `${plural(make.length, 'produit')} à fabriquer pour tenir les commandes` : rows.length ? 'Le stock couvre toutes les commandes' : ''}</span>}{make.length > 0 && <Btn size="sm" onClick={() => plan(make)}>Tout planifier</Btn>}</div>;
+  const head = <div className={cx('flex items-center gap-3', desk ? 'h-11 px-5' : 'mt-3')}><Tabs value={span} onChange={setSpan} items={[{ id: '7', label: '7 jours' }, { id: '28', label: '4 semaines' }]} className={desk ? '' : 'flex-1'} />{desk && <span className="flex-1 text-[0.8125rem] text-mute">{make.length ? `${plural(make.length, 'produit')} à fabriquer pour tenir les commandes` : rows.length ? 'Le stock couvre toutes les commandes' : ''}</span>}{desk && rows.some((r) => r.missing) && <Btn size="sm" tone="line" icon={<Printer />} onClick={() => print(<MakeSheet s={s} rows={rows.filter((r) => r.missing)} now={now} />)}>Feuille d’atelier</Btn>}{make.length > 0 && <Btn size="sm" onClick={() => plan(make)}>Tout planifier</Btn>}</div>;
 
   if (!desk) return <>{head}{!rows.length ? <div className="mt-4"><Empty text="Aucune commande sur cette période." /></div> : <List className="mt-3">{rows.map((r) => <div key={r.p}><button type="button" aria-expanded={open === r.p} onClick={() => setOpen(open === r.p ? undefined : r.p)} className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left"><Thumb p={s.products[r.p]} size={30} /><span className="min-w-0 flex-1"><span className="block truncate text-[0.9375rem] font-medium">{s.products[r.p].name}</span><span className="num text-[0.8125rem] text-mute">{qty(r.total)} demandés, {qty(r.stock)} en stock{r.planned ? `, ${qty(r.planned)} prévus` : ''}</span></span>{r.make ? <span className="num text-right font-semibold text-warn">{qty(r.make)}<span className="block text-[0.75rem] font-normal">à faire</span></span> : <Check className="size-4 text-ok" />}</button>{open === r.p && <div className="border-t border-line bg-bg px-1.5 py-1"><Who xs={who(r, from, to)} />{r.make > 0 && <Btn size="sm" tone="soft" className="m-2" onClick={() => plan([r])}>Planifier {qty(r.make)}</Btn>}</div>}</div>)}</List>}</>;
 

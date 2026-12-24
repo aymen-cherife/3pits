@@ -175,10 +175,10 @@ export const defs = {
   }),
   'route.order': def({
     roles: MD, desc: "Changer l'ordre des arrêts d'une tournée : ids des arrêts dans le nouvel ordre.", schema: z.object({ date: day, driverId: ref('driver'), ids: z.array(ref('stop')).min(1).max(100) }),
-    run: (p, { s }) => { p.ids.forEach((id, i) => { const x = stopOf(s, id); if (x.date === p.date) x.pos = i + 1; });
+    run: (p, { s }) => { const was = stopsOn(s, p.date, p.driverId)[0]?.id; p.ids.forEach((id, i) => { const x = stopOf(s, id); if (x.date === p.date) x.pos = i + 1; });
       // Une heure posée qui contredit le nouvel ordre ne vaut plus rien.
       const road = p.ids.map((id) => s.stops[id]).filter((x) => x.date === p.date && x.status === 'prevu' && x.time);
-      road.forEach((x, i) => { if (road.some((y, k) => (k < i ? y.time! > x.time! : y.time! < x.time!)) || p.ids[0] === x.id) delete x.time; }); return { text: 'Ordre de la tournée changé', refs: p.ids }; },
+      road.forEach((x, i) => { if (road.some((y, k) => (k < i ? y.time! > x.time! : y.time! < x.time!)) || (p.ids[0] === x.id && was !== x.id)) delete x.time; }); return { text: 'Ordre de la tournée changé', refs: p.ids }; },
   }),
   'van.load': def({
     roles: MD, desc: 'Charger des produits du dépôt dans le van du livreur.', schema: z.object({ driverId: ref('driver'), date: day, lines: lines.min(1) }),
@@ -228,7 +228,7 @@ export const defs = {
       if (missing.length) x.rest = 'ouvert';
       if (p.paid?.amount) s.payments[`${x.id}:p`] = { id: `${x.id}:p`, clientId: cl.id, amount: p.paid.amount, method: p.paid.method, date: at, stopId: x.id, driverId: driver };
       const due = linesTTC(sold);
-      return { text: [`${cl.name} : ${delivered.length ? `${plural(units(delivered), 'article')} livré${units(delivered) > 1 ? 's' : ''}` : 'passage fait'}`, cl.mode === 'depot' && sold.length ? `${qty(units(sold))} vendus (${dt(due)})` : '', p.paid?.amount ? `${dt(p.paid.amount)} encaissés` : '', missing.length ? `manque ${lineText(s, missing)}` : ''].filter(Boolean).join(', '), refs: [x.id, cl.id] };
+      return { text: [`${cl.name} : ${delivered.length ? `${plural(units(delivered), 'article')} livré${units(delivered) > 1 ? 's' : ''}` : 'passage fait'}`, cl.mode === 'depot' && sold.length ? `${qty(units(sold))} vendus (${dt(due)})` : '', p.paid?.amount ? `${dt(p.paid.amount)} reçus` : '', missing.length ? `manque ${lineText(s, missing)}` : ''].filter(Boolean).join(', '), refs: [x.id, cl.id] };
     },
   }),
   'stop.closed': def({
@@ -277,7 +277,7 @@ export const defs = {
     },
   }),
   'cash.handover': def({
-    roles: M, desc: 'Le livreur remet des espèces encaissées.', schema: z.object({ driverId: ref('driver'), amount: money, date: day }),
+    roles: M, desc: 'Le livreur remet au bureau les espèces reçues.', schema: z.object({ driverId: ref('driver'), amount: money, date: day }),
     run: (p, { s }) => { s.handovers.push({ driverId: p.driverId, amount: p.amount, date: p.date }); return `${dt(p.amount)} remis par le livreur`; },
   }),
 
@@ -402,7 +402,7 @@ export const defs = {
     run: (p, c) => { const i = need(c.s.invoices[p.id], 'Facture'); (i.sent ??= []).push({ at: c.at, to: p.to }); return { text: `${i.number ?? 'Facture'} envoyée à ${p.to}`, refs: [i.id, i.clientId] }; },
   }),
   'payment.add': def({
-    roles: MC, sensitive: true, desc: "Encaisser un paiement. Sans invoiceId, il règle les plus anciennes dettes d'abord. Un paiement peut couvrir plusieurs factures et inversement.",
+    roles: MC, sensitive: true, desc: "Un client a payé : note l'argent reçu. Sans invoiceId, il règle les plus anciennes dettes d'abord. Un paiement peut couvrir plusieurs factures et inversement.",
     schema: z.object({ id: auto, clientId: ref('client'), amount: money.meta({ money: true }), method, date: day, invoiceId: ref('invoice').optional(), ref: text(60).optional().meta({ description: 'numéro de chèque ou de virement' }) }),
     run: (p, { s }) => { const cl = client(s, p.clientId); if (!p.amount) fail('Il faut un montant'); s.payments[p.id] = clean({ ...p }); return { text: `${dt(p.amount)} reçus de ${cl.name}`, refs: [p.id, cl.id, ...(p.invoiceId ? [p.invoiceId] : [])] }; },
   }),

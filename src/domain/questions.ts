@@ -92,7 +92,7 @@ export function questions(s: State, now: Day, names: Record<Id, string>): Questi
     const held = cashHeld(s, d);
     const last = Object.values(s.routes).filter((r) => r.driverId === d && r.back).sort((a, b) => b.date.localeCompare(a.date))[0];
     if (held > 500 && last && last.back!.cash > 500 && !s.vans[d]?.loadedAt) push({
-      id: `cash:${d}:${last.date}`, rank: 84, icon: 'argent', text: `${who(d)} a encore ${dt(held)} en espèces. Il te les a remis ?`, detail: `Encaissés en tournée, pas encore notés chez toi`,
+      id: `cash:${d}:${last.date}`, rank: 84, icon: 'argent', text: `${who(d)} a encore ${dt(held)} en espèces. Il te les a remis ?`, detail: `Reçus en tournée, pas encore notés chez toi`,
       choices: [
         { label: 'Oui, reçus', tone: 'main', actions: [{ type: 'cash.handover', payload: { driverId: d, amount: held, date: now } }] },
         { label: 'Gasoil', actions: [{ type: 'purchase.add', payload: { id: uid(), supplier: '', kind: 'frais', label: 'Gasoil', lines: [], total: held, date: now, paid: true } }, { type: 'cash.handover', payload: { driverId: d, amount: held, date: now } }] },
